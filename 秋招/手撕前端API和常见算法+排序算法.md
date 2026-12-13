@@ -90,24 +90,28 @@ function add(a,b){
 
 ```js
 async function asyncPool(poolLimit, array, iteratorFn) {
-  const ret = []; // 存储所有的异步任务
-  const executing = []; // 存储正在执行的异步任务
-  for (const item of array) {
-    // 调用iteratorFn函数创建异步任务
-    const p = Promise.resolve().then(() => iteratorFn(item, array));
-    ret.push(p); // 保存新的异步任务
+  if (!Number.isInteger(poolLimit) || poolLimit < 1) {
+    throw new RangeError('poolLimit 必须是正整数');
+  }
 
-    // 当poolLimit值小于或等于总任务个数时，进行并发控制
-    if (poolLimit <= array.length) {
-      // 当任务完成后，从正在执行的任务数组中移除已完成的任务
-      const e = p.then(() => executing.splice(executing.indexOf(e), 1));
-      executing.push(e); // 保存正在执行的异步任务
-      if (executing.length >= poolLimit) {
-        await Promise.race(executing); // 等待较快的任务执行完成
-      }
+  const tasks = [];             // 存储所有任务
+  const executing = new Set();  // 存储执行中的任务
+
+  for (const item of array) {
+    const task = Promise.resolve()
+      .then(() => iteratorFn(item, array))
+      .finally(() => executing.delete(task));
+
+    tasks.push(task);
+    executing.add(task);
+
+    // 达到并发上限，等待任意一个任务结束
+    if (executing.size >= poolLimit) {
+      await Promise.race(executing);
     }
   }
-  return Promise.all(ret);
+
+  return Promise.all(tasks);
 }
 
 // https://juejin.cn/post/6976028030770610213 asyncPool实现
